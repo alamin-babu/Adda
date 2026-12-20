@@ -1,0 +1,561 @@
+@import "tailwindcss";
+
+:root,
+html[data-theme="dark"] {
+  --background: #05110d;
+  --foreground: #f4f4f5;
+  --adda-text: #f4f4f5;
+  --adda-text-muted: #a1a1aa;
+  --adda-rail-bg: rgba(9, 9, 15, 0.58);
+  --adda-bar-bg: rgba(9, 9, 15, 0.52);
+  --adda-nav-bg: rgba(9, 9, 15, 0.85);
+  --adda-card-solid: rgba(9, 9, 15, 0.82);
+  --adda-input-bg: rgba(0, 0, 0, 0.42);
+  --adda-peer-bubble: rgba(255, 255, 255, 0.1);
+  --adda-border: rgba(255, 255, 255, 0.09);
+  --adda-popover-bg: rgba(18, 21, 32, 0.96);
+}
+
+html[data-theme="light"] {
+  --background: #f4f7fb;
+  --foreground: #0f172a;
+  --adda-text: #0f172a;
+  --adda-text-muted: #475569;
+  --adda-rail-bg: rgba(255, 255, 255, 0.72);
+  --adda-bar-bg: rgba(255, 255, 255, 0.72);
+  --adda-nav-bg: rgba(255, 255, 255, 0.88);
+  --adda-card-solid: rgba(255, 255, 255, 0.88);
+  --adda-input-bg: rgba(241, 245, 249, 0.92);
+  --adda-peer-bubble: rgba(255, 255, 255, 0.92);
+  --adda-border: rgba(15, 23, 42, 0.09);
+  --adda-popover-bg: rgba(255, 255, 255, 0.97);
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+}
+
+body {
+  background: var(--background);
+  color: var(--adda-text);
+  font-family: var(--font-geist-sans), -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+/* --- Adda GPU-Composited Logo & UI Animations --- */
+
+@keyframes logoIdleBreathe {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 0.96;
+  }
+  50% {
+    transform: scale(1.03);
+    opacity: 1;
+  }
+}
+
+@keyframes logoCallingBreath {
+  0%, 100% {
+    transform: scale(1);
+  }
+  25% {
+    transform: scale(1.07);
+  }
+  55% {
+    transform: scale(1);
+  }
+}
+
+@keyframes logoSonarRing {
+  0% {
+    transform: scale(0.9);
+    opacity: 0.7;
+  }
+  65%, 100% {
+    transform: scale(1.85);
+    opacity: 0;
+  }
+}
+
+@keyframes logoRingingShake {
+  0%, 40%, 100% {
+    transform: rotate(0deg) scale(1);
+  }
+  6% {
+    transform: rotate(-7deg) scale(1.06);
+  }
+  12% {
+    transform: rotate(7deg) scale(1.07);
+  }
+  18% {
+    transform: rotate(-5deg) scale(1.05);
+  }
+  24% {
+    transform: rotate(5deg) scale(1.03);
+  }
+  30% {
+    transform: rotate(-2deg) scale(1.01);
+  }
+}
+
+@keyframes logoConnectedWave {
+  0%, 100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.04);
+  }
+}
+
+@keyframes logoMsgSent {
+  0% {
+    transform: translateY(0) scale(1);
+  }
+  35% {
+    transform: translateY(-4px) scale(1.12) rotate(-6deg);
+  }
+  100% {
+    transform: translateY(0) scale(1) rotate(0deg);
+  }
+}
+
+@keyframes logoMsgReceived {
+  0% {
+    transform: scale(0.92);
+  }
+  40% {
+    transform: scale(1.14);
+  }
+  75% {
+    transform: scale(0.98);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes logoDropped {
+  0% {
+    transform: translateY(0) rotate(0deg);
+  }
+  25% {
+    transform: translateX(-3px) rotate(-6deg);
+  }
+  50% {
+    transform: translateX(3px) translateY(2px) rotate(6deg);
+  }
+  75% {
+    transform: translateY(4px) scale(0.94);
+    opacity: 0.78;
+  }
+  100% {
+    transform: translateY(0) scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes logoCallEnd {
+  0% {
+    transform: scale(1.08);
+  }
+  55% {
+    transform: scale(0.9);
+    opacity: 0.85;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes msgPopIn {
+  0% {
+    opacity: 0;
+    transform: translateY(8px) scale(0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes speakingRing {
+  0% {
+    transform: scale(1);
+    opacity: 0.85;
+  }
+  100% {
+    transform: scale(1.55);
+    opacity: 0;
+  }
+}
+
+@keyframes panelIn {
+  0% {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes toastDropIn {
+  0% {
+    opacity: 0;
+    transform: translateY(-12px) scale(0.97);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes reactionBarIn {
+  0% {
+    opacity: 0;
+    transform: translateY(4px) scale(0.95);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes waveBar {
+  0%, 100% {
+    transform: scaleY(0.4);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+
+.animate-logo-idle {
+  animation: logoIdleBreathe 3.2s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.animate-logo-calling-breath {
+  animation: logoCallingBreath 2.8s ease-in-out infinite;
+  will-change: transform;
+}
+
+.animate-logo-sonar {
+  animation: logoSonarRing 2.8s cubic-bezier(0.2, 0.7, 0.3, 1) infinite;
+  will-change: transform, opacity;
+}
+
+.animate-logo-ringing-sonar {
+  animation: logoSonarRing 2.6s cubic-bezier(0.2, 0.7, 0.3, 1) infinite;
+  will-change: transform, opacity;
+}
+
+.animate-logo-ringing {
+  animation: logoRingingShake 2.6s ease-in-out infinite;
+  will-change: transform;
+}
+
+.animate-logo-connected {
+  animation: logoConnectedWave 2.6s ease-in-out infinite;
+  will-change: transform;
+}
+
+.animate-logo-msg-sent {
+  animation: logoMsgSent 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.animate-logo-msg-received {
+  animation: logoMsgReceived 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.animate-logo-dropped {
+  animation: logoDropped 0.75s ease-out;
+}
+
+.animate-logo-ended {
+  animation: logoCallEnd 0.7s ease-out;
+}
+
+.animate-msg-in {
+  animation: msgPopIn 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.animate-speaking-ring {
+  animation: speakingRing 1.15s cubic-bezier(0.2, 0.7, 0.3, 1) infinite;
+  will-change: transform, opacity;
+}
+
+.animate-panel-in {
+  animation: panelIn 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.animate-toast-in {
+  animation: toastDropIn 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.animate-reaction-in {
+  animation: reactionBarIn 0.14s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.animate-wave-bar {
+  animation: waveBar 0.9s ease-in-out infinite;
+  transform-origin: bottom;
+}
+
+@keyframes bgFloatSlow {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(2.5%, -2.5%, 0) scale(1.06);
+  }
+}
+
+@keyframes bgFloatReverse {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(-2.5%, 2.5%, 0) scale(1.07);
+  }
+}
+
+.animate-bg-float {
+  animation: bgFloatSlow 20s ease-in-out infinite;
+  will-change: transform;
+}
+
+.animate-bg-float-reverse {
+  animation: bgFloatReverse 26s ease-in-out infinite;
+  will-change: transform;
+}
+
+.bg-dot-matrix {
+  background-image: radial-gradient(rgba(255, 255, 255, 0.14) 1px, transparent 1px);
+  background-size: 26px 26px;
+  -webkit-mask-image: radial-gradient(ellipse 85% 80% at 50% 45%, black 35%, transparent 100%);
+  mask-image: radial-gradient(ellipse 85% 80% at 50% 45%, black 35%, transparent 100%);
+}
+
+html[data-theme="light"] .bg-dot-matrix {
+  background-image: radial-gradient(rgba(15, 23, 42, 0.12) 1px, transparent 1px);
+}
+
+/* --- Curated Modern Background Presets (Dark & Light Mode) --- */
+
+.bg-preset-aurora {
+  background-color: #050814;
+  background-image:
+    radial-gradient(ellipse 80% 60% at 12% 8%, rgba(99, 102, 241, 0.34), transparent 65%),
+    radial-gradient(ellipse 70% 55% at 88% 18%, rgba(16, 185, 129, 0.24), transparent 62%),
+    radial-gradient(ellipse 75% 60% at 52% 96%, rgba(139, 92, 246, 0.28), transparent 65%);
+}
+
+html[data-theme="light"] .bg-preset-aurora {
+  background-color: #f3f6ff;
+  background-image:
+    radial-gradient(ellipse 80% 60% at 12% 8%, rgba(99, 102, 241, 0.22), transparent 65%),
+    radial-gradient(ellipse 70% 55% at 88% 18%, rgba(16, 185, 129, 0.18), transparent 62%),
+    radial-gradient(ellipse 75% 60% at 52% 96%, rgba(168, 85, 247, 0.18), transparent 65%);
+}
+
+.bg-preset-ocean {
+  background-color: #030b16;
+  background-image:
+    radial-gradient(ellipse 85% 60% at 14% 12%, rgba(14, 165, 233, 0.34), transparent 65%),
+    radial-gradient(ellipse 75% 60% at 86% 85%, rgba(20, 184, 166, 0.28), transparent 65%),
+    radial-gradient(ellipse 55% 45% at 55% 40%, rgba(56, 189, 248, 0.14), transparent 70%);
+}
+
+html[data-theme="light"] .bg-preset-ocean {
+  background-color: #ecf7fd;
+  background-image:
+    radial-gradient(ellipse 85% 60% at 14% 12%, rgba(14, 165, 233, 0.24), transparent 65%),
+    radial-gradient(ellipse 75% 60% at 86% 85%, rgba(20, 184, 166, 0.22), transparent 65%);
+}
+
+.bg-preset-sunset {
+  background-color: #110613;
+  background-image:
+    radial-gradient(ellipse 80% 60% at 16% 14%, rgba(244, 63, 94, 0.3), transparent 65%),
+    radial-gradient(ellipse 75% 60% at 86% 82%, rgba(245, 158, 11, 0.24), transparent 65%),
+    radial-gradient(ellipse 65% 55% at 52% 48%, rgba(139, 92, 246, 0.18), transparent 68%);
+}
+
+html[data-theme="light"] .bg-preset-sunset {
+  background-color: #fff4f6;
+  background-image:
+    radial-gradient(ellipse 80% 60% at 16% 14%, rgba(244, 63, 94, 0.18), transparent 65%),
+    radial-gradient(ellipse 75% 60% at 86% 82%, rgba(245, 158, 11, 0.19), transparent 65%),
+    radial-gradient(ellipse 65% 55% at 52% 48%, rgba(168, 85, 247, 0.11), transparent 68%);
+}
+
+.bg-preset-constellation {
+  background-color: #050816;
+  background-image:
+    radial-gradient(ellipse 80% 60% at 50% 0%, rgba(99, 102, 241, 0.32), transparent 70%),
+    radial-gradient(ellipse 60% 50% at 85% 90%, rgba(56, 189, 248, 0.2), transparent 65%);
+}
+
+html[data-theme="light"] .bg-preset-constellation {
+  background-color: #f4f6fc;
+  background-image:
+    radial-gradient(ellipse 80% 60% at 50% 0%, rgba(99, 102, 241, 0.2), transparent 70%),
+    radial-gradient(ellipse 60% 50% at 85% 90%, rgba(56, 189, 248, 0.16), transparent 65%);
+}
+
+.bg-preset-cyber {
+  background-color: #050611;
+  background-image:
+    radial-gradient(ellipse 85% 55% at 50% 95%, rgba(168, 85, 247, 0.32), transparent 65%),
+    radial-gradient(ellipse 70% 50% at 15% 12%, rgba(6, 182, 212, 0.24), transparent 65%);
+}
+
+html[data-theme="light"] .bg-preset-cyber {
+  background-color: #f3f7ff;
+  background-image:
+    radial-gradient(ellipse 85% 55% at 50% 95%, rgba(168, 85, 247, 0.18), transparent 65%),
+    radial-gradient(ellipse 70% 50% at 15% 12%, rgba(6, 182, 212, 0.18), transparent 65%);
+}
+
+.bg-preset-botanical {
+  background-color: #05110d;
+  background-image:
+    radial-gradient(ellipse 80% 60% at 15% 15%, rgba(16, 185, 129, 0.28), transparent 65%),
+    radial-gradient(ellipse 70% 55% at 88% 85%, rgba(132, 204, 22, 0.18), transparent 65%);
+}
+
+html[data-theme="light"] .bg-preset-botanical {
+  background-color: #f2fbf6;
+  background-image:
+    radial-gradient(ellipse 80% 60% at 15% 15%, rgba(16, 185, 129, 0.19), transparent 65%),
+    radial-gradient(ellipse 70% 55% at 88% 85%, rgba(132, 204, 22, 0.16), transparent 65%);
+}
+
+.bg-preset-minimal {
+  background-color: #07090f;
+}
+
+html[data-theme="light"] .bg-preset-minimal {
+  background-color: #f8fafc;
+}
+
+/* State-reactive subtle accent override when calling or connected */
+.bg-adda-calling {
+  box-shadow: inset 0 0 120px rgba(139, 92, 246, 0.14);
+}
+
+.bg-adda-connected {
+  box-shadow: inset 0 0 120px rgba(16, 185, 129, 0.12);
+}
+
+.glass-panel {
+  background: rgba(15, 18, 28, 0.62);
+  backdrop-filter: blur(22px);
+  -webkit-backdrop-filter: blur(22px);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow:
+    0 20px 50px rgba(0, 0, 0, 0.45),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+html[data-theme="light"] .glass-panel {
+  background: rgba(255, 255, 255, 0.78);
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  box-shadow:
+    0 18px 44px rgba(15, 23, 42, 0.08),
+    inset 0 1px 0 rgba(255, 255, 255, 0.92);
+}
+
+.surface-elevated {
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+html[data-theme="light"] .surface-elevated {
+  background: rgba(15, 23, 42, 0.045);
+  border: 1px solid rgba(15, 23, 42, 0.08);
+}
+
+.text-adda {
+  color: var(--adda-text);
+}
+
+.text-adda-muted {
+  color: var(--adda-text-muted);
+}
+
+.bg-adda-rail {
+  background-color: var(--adda-rail-bg);
+}
+
+.bg-adda-bar {
+  background-color: var(--adda-bar-bg);
+}
+
+.bg-adda-card {
+  background-color: var(--adda-card-solid);
+}
+
+.bg-adda-input {
+  background-color: var(--adda-input-bg);
+}
+
+.bg-adda-popover {
+  background-color: var(--adda-popover-bg);
+}
+
+.bg-adda-peer-bubble {
+  background-color: var(--adda-peer-bubble);
+}
+
+.border-adda {
+  border-color: var(--adda-border);
+}
+
+.btn-tactile {
+  transition: transform 140ms cubic-bezier(0.2, 0.8, 0.2, 1), background-color 180ms ease, box-shadow 180ms ease;
+}
+
+.btn-tactile:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+/* Sleek native-app thin scrollbars */
+::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(128, 128, 148, 0.25);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(128, 128, 148, 0.42);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-logo-idle,
+  .animate-logo-calling-breath,
+  .animate-logo-sonar,
+  .animate-logo-ringing-sonar,
+  .animate-logo-ringing,
+  .animate-logo-connected,
+  .animate-speaking-ring,
+  .animate-wave-bar,
+  .animate-bg-float,
+  .animate-bg-float-reverse {
+    animation: none !important;
+  }
+}
