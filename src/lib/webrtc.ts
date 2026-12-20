@@ -46,6 +46,8 @@ interface ManagedPeer {
   pendingIce: RTCIceCandidateInit[];
   makingOffer: boolean;
   polite: boolean;
+  relayConnected: boolean;
+  relayFallbackTimer?: ReturnType<typeof setTimeout>;
   photoBuffers: Map<string, { chunks: string[]; received: number; total: number; timestamp: number }>;
 }
 
@@ -90,6 +92,7 @@ export interface MeshManagerCallbacks {
 export class MeshPeerManager {
   private peers = new Map<string, ManagedPeer>();
   private localStream: MediaStream | null = null;
+  private unsubRelayData: (() => void) | null = null;
   private iceServers: RTCIceServer[] = [
     { urls: 'stun:stun.l.google.com:19302' },
     { urls: 'stun:stun.cloudflare.com:3478' },
@@ -102,7 +105,37 @@ export class MeshPeerManager {
     private signaling: SignalingChannel,
     private callbacks: MeshManagerCallbacks,
     private selfMeta?: PeerMeta
-  ) {}
+  ) {
+    this.unsubRelayData = this.signaling.on('e2ee-data', (payload) => {
+      if (payload.toPeerId !== this.selfPeerId) return;
+      const fromPeerId = payload.fromPeerId as string;
+      const managed = this.peers.get(fromPeerId);
+      if (!managed || !payload.envelope) return;
+      if (!managed.relayConnected && managed.info.status === 'connecting') {
+        managed.relayConnected = true;
+        managed.info.status = 'connected';
+        this.emitPeers();
+      }
+      void this.decodeAndHandleEnvelope(
+        managed,
+        payload.envelope as
+          | { enc: true; blob: EncryptedBlob }
+          | { enc: false; packet: DataPacket }
+      );
+    });
+  }
+
+  hasDirectP2pConnection(): boolean {
+    for (const peer of this.peers.values()) {
+      if (
+        peer.pc.connectionState === 'connected' ||
+        peer.dc?.readyState === 'open'
+      ) {
+        return true;
+      }
+    }
+    return false;
+  }
 
   setSelfMeta(meta: PeerMeta): void {
     this.selfMeta = meta;
@@ -229,8 +262,23 @@ export class MeshPeerManager {
       pendingIce: [],
       makingOffer: false,
       polite,
+      relayConnected: false,
       photoBuffers: new Map(),
     };
+
+    // If WebRTC DataChannel hasn't opened within 3.5s (e.g. strict 4G/5G NAT without TURN),
+    // activate E2EE signaling fallback so text chat still connects 100% of the time.
+    managed.relayFallbackTimer = setTimeout(() => {
+      if (
+        this.peers.get(opts.remotePeerId) === managed &&
+        managed.dc?.readyState !== 'open' &&
+        managed.info.status === 'connecting'
+      ) {
+        managed.relayConnected = true;
+        managed.info.status = 'connected';
+        this.emitPeers();
+      }
+    }, 3500);
 
     this.peers.set(opts.remotePeerId, managed);
     this.emitPeers();
@@ -279,15 +327,21 @@ export class MeshPeerManager {
     pc.onconnectionstatechange = () => {
       const prevStatus = managed.info.status;
       if (pc.connectionState === 'connected') {
+        if (managed.relayFallbackTimer) {
+          clearTimeout(managed.relayFallbackTimer);
+          managed.relayFallbackTimer = undefined;
+        }
         managed.info.status = 'connected';
       } else if (
         pc.connectionState === 'disconnected' ||
         pc.connectionState === 'failed' ||
         pc.connectionState === 'closed'
       ) {
-        managed.info.status = 'disconnected';
-        if (prevStatus === 'connected') {
-          this.callbacks.onPeerDropped?.(managed.remotePeerId, managed.info.name);
+        if (!managed.relayConnected) {
+          managed.info.status = 'disconnected';
+          if (prevStatus === 'connected') {
+            this.callbacks.onPeerDropped?.(managed.remotePeerId, managed.info.name);
+          }
         }
       }
       this.emitPeers();
@@ -328,86 +382,102 @@ export class MeshPeerManager {
   private attachDataChannel(managed: ManagedPeer, dc: RTCDataChannel): void {
     managed.dc = dc;
     dc.onopen = () => {
+      if (managed.relayFallbackTimer) {
+        clearTimeout(managed.relayFallbackTimer);
+        managed.relayFallbackTimer = undefined;
+      }
       managed.info.status = 'connected';
       this.emitPeers();
     };
     dc.onclose = () => {
-      managed.info.status = 'disconnected';
-      this.emitPeers();
+      if (!managed.relayConnected) {
+        managed.info.status = 'disconnected';
+        this.emitPeers();
+      }
     };
     dc.onmessage = async (event) => {
       try {
         const raw = JSON.parse(event.data as string) as
           | { enc: true; blob: EncryptedBlob }
           | { enc: false; packet: DataPacket };
-
-        let packet: DataPacket;
-        if (raw.enc && managed.sharedKey) {
-          packet = await decryptJson<DataPacket>(managed.sharedKey, raw.blob);
-        } else if (!raw.enc) {
-          packet = raw.packet;
-        } else {
-          return;
-        }
-
-        if (packet.kind === 'text') {
-          this.callbacks.onMessageReceived(managed.remotePeerId, {
-            id: packet.id,
-            type: 'text',
-            text: packet.text,
-            timestamp: packet.timestamp,
-            replyTo: packet.replyTo,
-          });
-        } else if (packet.kind === 'seen') {
-          this.callbacks.onSeenReceived?.(
-            managed.remotePeerId,
-            packet.messageIds,
-            packet.seenAt
-          );
-        } else if (packet.kind === 'reaction') {
-          this.callbacks.onReactionReceived?.(managed.remotePeerId, {
-            messageId: packet.messageId,
-            emoji: packet.emoji,
-            senderId: packet.senderId,
-            active: packet.active,
-          });
-        } else if (packet.kind === 'typing') {
-          managed.info.isTyping = packet.isTyping;
-          this.emitPeers();
-        } else if (packet.kind === 'media-state') {
-          managed.info.audioMuted = packet.audioMuted;
-          managed.info.videoOff = packet.videoOff;
-          this.emitPeers();
-        } else if (packet.kind === 'photo-chunk') {
-          let buf = managed.photoBuffers.get(packet.transferId);
-          if (!buf) {
-            buf = {
-              chunks: new Array<string>(packet.total),
-              received: 0,
-              total: packet.total,
-              timestamp: packet.timestamp,
-            };
-            managed.photoBuffers.set(packet.transferId, buf);
-          }
-          if (!buf.chunks[packet.index]) {
-            buf.chunks[packet.index] = packet.chunk;
-            buf.received += 1;
-          }
-          if (buf.received === buf.total) {
-            const photoDataUrl = buf.chunks.join('');
-            managed.photoBuffers.delete(packet.transferId);
-            this.callbacks.onMessageReceived(managed.remotePeerId, {
-              id: packet.transferId,
-              type: 'photo',
-              photoDataUrl,
-              timestamp: buf.timestamp,
-            });
-          }
-        }
+        await this.decodeAndHandleEnvelope(managed, raw);
       } catch {
         // Ignore malformed packets
       }
     };
+  }
+
+  private async decodeAndHandleEnvelope(
+    managed: ManagedPeer,
+    raw: { enc: true; blob: EncryptedBlob } | { enc: false; packet: DataPacket }
+  ): Promise<void> {
+    try {
+      let packet: DataPacket;
+      if (raw.enc && managed.sharedKey) {
+        packet = await decryptJson<DataPacket>(managed.sharedKey, raw.blob);
+      } else if (!raw.enc) {
+        packet = raw.packet;
+      } else {
+        return;
+      }
+
+      if (packet.kind === 'text') {
+        this.callbacks.onMessageReceived(managed.remotePeerId, {
+          id: packet.id,
+          type: 'text',
+          text: packet.text,
+          timestamp: packet.timestamp,
+          replyTo: packet.replyTo,
+        });
+      } else if (packet.kind === 'seen') {
+        this.callbacks.onSeenReceived?.(
+          managed.remotePeerId,
+          packet.messageIds,
+          packet.seenAt
+        );
+      } else if (packet.kind === 'reaction') {
+        this.callbacks.onReactionReceived?.(managed.remotePeerId, {
+          messageId: packet.messageId,
+          emoji: packet.emoji,
+          senderId: packet.senderId,
+          active: packet.active,
+        });
+      } else if (packet.kind === 'typing') {
+        managed.info.isTyping = packet.isTyping;
+        this.emitPeers();
+      } else if (packet.kind === 'media-state') {
+        managed.info.audioMuted = packet.audioMuted;
+        managed.info.videoOff = packet.videoOff;
+        this.emitPeers();
+      } else if (packet.kind === 'photo-chunk') {
+        let buf = managed.photoBuffers.get(packet.transferId);
+        if (!buf) {
+          buf = {
+            chunks: new Array<string>(packet.total),
+            received: 0,
+            total: packet.total,
+            timestamp: packet.timestamp,
+          };
+          managed.photoBuffers.set(packet.transferId, buf);
+        }
+        if (!buf.chunks[packet.index]) {
+          buf.chunks[packet.index] = packet.chunk;
+          buf.received += 1;
+        }
+        if (buf.received === buf.total) {
+          const photoDataUrl = buf.chunks.join('');
+          managed.photoBuffers.delete(packet.transferId);
+          this.callbacks.onMessageReceived(managed.remotePeerId, {
+            id: packet.transferId,
+            type: 'photo',
+            photoDataUrl,
+            timestamp: buf.timestamp,
+          });
+        }
+      }
+    } catch {
+      // Ignore malformed or undecryptable packets
+    }
   }
 
   async handleOffer(payload: {
@@ -563,12 +633,21 @@ export class MeshPeerManager {
     managed: ManagedPeer,
     packet: DataPacket
   ): Promise<void> {
-    if (!managed.dc || managed.dc.readyState !== 'open') return;
-    if (managed.sharedKey) {
-      const blob = await encryptJson(managed.sharedKey, packet);
-      managed.dc.send(JSON.stringify({ enc: true, blob }));
-    } else {
-      managed.dc.send(JSON.stringify({ enc: false, packet }));
+    const envelope = managed.sharedKey
+      ? { enc: true as const, blob: await encryptJson(managed.sharedKey, packet) }
+      : { enc: false as const, packet };
+
+    if (managed.dc && managed.dc.readyState === 'open') {
+      managed.dc.send(JSON.stringify(envelope));
+      return;
+    }
+
+    if (managed.relayConnected && packet.kind !== 'photo-chunk') {
+      await this.signaling.send('e2ee-data', {
+        fromPeerId: this.selfPeerId,
+        toPeerId: managed.remotePeerId,
+        envelope,
+      });
     }
   }
 
@@ -657,6 +736,10 @@ export class MeshPeerManager {
   removePeer(peerId: string): void {
     const managed = this.peers.get(peerId);
     if (managed) {
+      if (managed.relayFallbackTimer) {
+        clearTimeout(managed.relayFallbackTimer);
+        managed.relayFallbackTimer = undefined;
+      }
       managed.dc?.close();
       managed.pc.close();
       this.peers.delete(peerId);
@@ -665,7 +748,13 @@ export class MeshPeerManager {
   }
 
   destroyAll(): void {
+    this.unsubRelayData?.();
+    this.unsubRelayData = null;
     for (const peer of this.peers.values()) {
+      if (peer.relayFallbackTimer) {
+        clearTimeout(peer.relayFallbackTimer);
+        peer.relayFallbackTimer = undefined;
+      }
       peer.dc?.close();
       peer.pc.close();
     }

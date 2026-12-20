@@ -1399,12 +1399,20 @@ export default function HomePage() {
     sig.on('stranger-leave', (payload) => {
       if (matchedPeerId && payload.fromPeerId === matchedPeerId) {
         const leftId = matchedPeerId;
+        const wasConnected =
+          wasConnectedRef.current ||
+          peersRef.current.some((p) => p.peerId === leftId && p.status === 'connected');
         const leftName =
           peersRef.current.find((p) => p.peerId === leftId)?.name ?? 'They';
-        soundEngine.playDrop();
-        triggerTransientLogo('dropped');
         mesh.removePeer(leftId);
         matchedPeerId = null;
+        if (!wasConnected) {
+          void dismissEndedSession();
+          setStatusBanner('Match canceled before connecting. Try again!');
+          return;
+        }
+        soundEngine.playDrop();
+        triggerTransientLogo('dropped');
         void enterEndedHold('stranger', leftName);
       }
     });
@@ -1467,8 +1475,8 @@ export default function HomePage() {
       });
     }
     const hadSession =
-      strangerStatus === 'connected' ||
-      peersRef.current.length > 0 ||
+      wasConnectedRef.current ||
+      peersRef.current.some((p) => p.status === 'connected') ||
       messages.some((m) => m.type !== 'system');
     if (!forceImmediate && strangerStatus !== 'ended' && hadSession) {
       await enterEndedHold('stranger', 'You');
@@ -1885,7 +1893,8 @@ export default function HomePage() {
     const wasRinging = roomRequestStatus === 'ringing';
     const hadSession =
       !wasRinging &&
-      (peersRef.current.length > 0 ||
+      (wasConnectedRef.current ||
+        peersRef.current.some((p) => p.status === 'connected') ||
         messages.some((m) => m.type !== 'system'));
     if (signalingRef.current && profile) {
       if (wasRinging) {
@@ -2168,6 +2177,13 @@ export default function HomePage() {
   const requestMediaUpgrade = async (kind: 'audio' | 'video') => {
     if (!profile || !signalingRef.current || outgoingMediaReq) return;
     unlockAudioContext();
+    if (meshRef.current && !meshRef.current.hasDirectP2pConnection()) {
+      soundEngine.playDecline();
+      setStatusBanner(
+        'Voice/video unavailable on this network (strict firewall/NAT). Continuing in private text chat.'
+      );
+      return;
+    }
     setStatusBanner(null);
     setOutgoingMediaReq(kind);
     await signalingRef.current.send('media-request', {
@@ -2224,12 +2240,25 @@ export default function HomePage() {
     });
   };
 
-  const downgradeToText = () => {
+  const downgradeToText = useCallback(() => {
     soundEngine.playToggle(false);
     stopMedia();
     setCallMode('text');
     meshRef.current?.setLocalStream(null);
-  };
+  }, [stopMedia]);
+
+  useEffect(() => {
+    if (callMode === 'text') return;
+    const timer = setTimeout(() => {
+      if (meshRef.current && !meshRef.current.hasDirectP2pConnection()) {
+        downgradeToText();
+        setStatusBanner(
+          'Voice/video could not connect on this network. Switched back to private text chat.'
+        );
+      }
+    }, 10_000);
+    return () => clearTimeout(timer);
+  }, [callMode, downgradeToText]);
 
   // --- MEDIA TOGGLES ---
   const toggleAudio = () => {
@@ -3221,7 +3250,10 @@ export default function HomePage() {
                         ? `Calling ${activeRoomId}...`
                         : isRoomHost
                           ? `Room ${activeRoomId} is Open`
-                          : activeSearchHint}
+                          : activeTab === 'stranger' &&
+                              strangerStatus === 'connected'
+                            ? `Connecting to ${sessionPeerInfo?.name ?? 'someone'}...`
+                            : activeSearchHint}
                     </h2>
                     <p className="text-xs text-adda-muted">
                       {roomRequestStatus === 'ringing'
@@ -3230,7 +3262,10 @@ export default function HomePage() {
                           : 'Waiting for them to open Adda and answer.'
                         : isRoomHost
                           ? 'Share your room link so friends can join in one tap.'
-                          : 'You’ll start in private text chat as soon as you match.'}
+                          : activeTab === 'stranger' &&
+                              strangerStatus === 'connected'
+                            ? 'Establishing encrypted peer-to-peer link...'
+                            : 'You’ll start in private text chat as soon as you match.'}
                     </p>
                   </div>
 
