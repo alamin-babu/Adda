@@ -370,8 +370,16 @@ async function createNostrHybridChannel(
         kind: 'presence-leave',
         senderId: selfPeerId,
       });
-      sub.close();
-      pool.close(NOSTR_RELAYS);
+      try {
+        sub.close();
+      } catch {
+        // Ignore already-closed relay subscription
+      }
+      try {
+        pool.close(NOSTR_RELAYS);
+      } catch {
+        // Ignore already-closed Nostr WebSockets
+      }
       unsubPoller();
       bc.close();
     },
