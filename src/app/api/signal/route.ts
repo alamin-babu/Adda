@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { checkIpBan, getClientIpHash, registerPeerIp } from '@/lib/safety';
+import { ensureTursoSchema, getTursoClient } from '@/lib/turso';
 
 interface BufferedSignalItem {
   seq: number;
@@ -9,7 +10,7 @@ interface BufferedSignalItem {
 }
 
 const MAX_ITEMS_PER_CHANNEL = 100;
-const ITEM_TTL_MS = 30_000;
+const ITEM_TTL_MS = 40_000;
 
 const globalForSignal = globalThis as unknown as {
   __talkSignalBuffer?: {
@@ -21,7 +22,7 @@ const globalForSignal = globalThis as unknown as {
 function getSignalStore() {
   if (!globalForSignal.__talkSignalBuffer) {
     globalForSignal.__talkSignalBuffer = {
-      nextSeq: 1,
+      nextSeq: Date.now() * 100,
       channels: new Map(),
     };
   }
@@ -59,15 +60,58 @@ export async function GET(req: Request) {
     );
   }
 
-  const store = getSignalStore();
   const now = Date.now();
+  const client = getTursoClient();
+  if (client) {
+    try {
+      await ensureTursoSchema(client);
+      const placeholders = channelList.map(() => '?').join(',');
+      const minCreated = since === 0 ? now - 10_000 : now - ITEM_TTL_MS;
+      const res = await client.execute({
+        sql: `SELECT seq, channel, packet_json
+              FROM signal_packets
+              WHERE channel IN (${placeholders})
+                AND seq > ?
+                AND created_at >= ?
+              ORDER BY seq ASC
+              LIMIT 100`,
+        args: [...channelList, since, minCreated],
+      });
+
+      const items = res.rows
+        .map((r) => {
+          try {
+            return {
+              seq: Number(r.seq),
+              channel: String(r.channel),
+              packet: JSON.parse(String(r.packet_json)),
+            };
+          } catch {
+            return null;
+          }
+        })
+        .filter((x): x is { seq: number; channel: string; packet: unknown } => x !== null);
+
+      const latestSeq =
+        items.length > 0 ? items[items.length - 1].seq : since;
+
+      return NextResponse.json({
+        ok: true,
+        seq: latestSeq,
+        items,
+      });
+    } catch {
+      // Fallback to in-memory buffer on transient DB error
+    }
+  }
+
+  const store = getSignalStore();
   const items: { seq: number; channel: string; packet: unknown }[] = [];
 
   for (const ch of channelList) {
     const list = store.channels.get(ch);
     if (!list || list.length === 0) continue;
 
-    // Prune expired entries
     while (list.length > 0 && now - list[0].createdAt > ITEM_TTL_MS) {
       list.shift();
     }
@@ -131,8 +175,37 @@ export async function POST(req: Request) {
       registerPeerIp(packetPeerId, ipHash);
     }
 
+    const now = Date.now();
+    const serialized = JSON.stringify(body.packet);
+    const client = getTursoClient();
+    if (client) {
+      try {
+        await ensureTursoSchema(client);
+        const [insertRes] = await client.batch(
+          [
+            {
+              sql: 'INSERT INTO signal_packets (channel, packet_json, created_at) VALUES (?, ?, ?)',
+              args: [channel, serialized, now],
+            },
+            {
+              sql: 'DELETE FROM signal_packets WHERE created_at < ?',
+              args: [now - ITEM_TTL_MS],
+            },
+          ],
+          'write'
+        );
+        return NextResponse.json({
+          ok: true,
+          seq: Number(insertRes.lastInsertRowid ?? 0),
+        });
+      } catch {
+        // Fallback to in-memory buffer on transient DB error
+      }
+    }
+
     const store = getSignalStore();
-    const seq = store.nextSeq++;
+    store.nextSeq = Math.max(store.nextSeq + 1, now * 100);
+    const seq = store.nextSeq;
     let list = store.channels.get(channel);
     if (!list) {
       list = [];
@@ -142,7 +215,7 @@ export async function POST(req: Request) {
       seq,
       channel,
       packet: body.packet,
-      createdAt: Date.now(),
+      createdAt: now,
     });
     if (list.length > MAX_ITEMS_PER_CHANNEL) {
       list.shift();

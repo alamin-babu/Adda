@@ -73,6 +73,13 @@ export async function ensureTursoSchema(client: Client): Promise<void> {
         total_reports INTEGER NOT NULL DEFAULT 0
       )`,
       `INSERT OR IGNORE INTO site_totals (id) VALUES (1)`,
+      `CREATE TABLE IF NOT EXISTS signal_packets (
+        seq INTEGER PRIMARY KEY AUTOINCREMENT,
+        channel TEXT NOT NULL,
+        packet_json TEXT NOT NULL,
+        created_at INTEGER NOT NULL
+      )`,
+      `CREATE INDEX IF NOT EXISTS idx_signal_channel_seq ON signal_packets (channel, seq)`,
     ],
     'write'
   );
