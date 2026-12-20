@@ -50,7 +50,7 @@ function scheduleSignalPoll() {
   const hasActiveRoomOrLobby = Array.from(signalPollerState.subs.keys()).some(
     (ch) => !ch.startsWith('talkp2p-v1-user-')
   );
-  const delay = hasActiveRoomOrLobby ? 750 : 2200;
+  const delay = hasActiveRoomOrLobby ? 350 : 2200;
   signalPollerState.timer = setTimeout(() => void runSignalPoll(), delay);
 }
 
@@ -280,7 +280,7 @@ async function createNostrHybridChannel(
       }),
     }).catch(() => {});
 
-    // Publish ephemeral event to Nostr relays
+    // Publish ephemeral event to Nostr relays in background so /api/signal & local return immediately
     try {
       const signed = finalizeEvent(
         {
@@ -291,7 +291,7 @@ async function createNostrHybridChannel(
         },
         sk
       );
-      await Promise.any(pool.publish(NOSTR_RELAYS, signed));
+      void Promise.any(pool.publish(NOSTR_RELAYS, signed)).catch(() => {});
     } catch {
       // Ignore individual relay publish failures; BroadcastChannel still delivers locally
     }

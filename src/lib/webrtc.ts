@@ -10,6 +10,37 @@ import type { CallMode, MessageReplyPreview, PeerConnectionState } from '@/types
 
 const CHUNK_SIZE = 16 * 1024; // 16KB safe WebRTC DataChannel chunk size
 
+let cachedIceServers: { servers: RTCIceServer[]; fetchedAt: number } | null = null;
+const ICE_CACHE_TTL_MS = 10 * 60_000;
+
+export async function prefetchIceServers(): Promise<RTCIceServer[]> {
+  if (
+    cachedIceServers &&
+    Date.now() - cachedIceServers.fetchedAt < ICE_CACHE_TTL_MS
+  ) {
+    return cachedIceServers.servers;
+  }
+  try {
+    const res = await fetch('/api/turn-credentials');
+    if (res.ok) {
+      const data = (await res.json()) as { iceServers?: RTCIceServer[] };
+      if (data.iceServers && data.iceServers.length > 0) {
+        cachedIceServers = {
+          servers: data.iceServers,
+          fetchedAt: Date.now(),
+        };
+        return data.iceServers;
+      }
+    }
+  } catch {
+    // Fallback to default STUN
+  }
+  return [
+    { urls: 'stun:stun.l.google.com:19302' },
+    { urls: 'stun:stun.cloudflare.com:3478' },
+  ];
+}
+
 type DataPacket =
   | {
       kind: 'text';
@@ -155,17 +186,7 @@ export class MeshPeerManager {
   }
 
   async loadIceServers(): Promise<void> {
-    try {
-      const res = await fetch('/api/turn-credentials');
-      if (res.ok) {
-        const data = (await res.json()) as { iceServers?: RTCIceServer[] };
-        if (data.iceServers && data.iceServers.length > 0) {
-          this.iceServers = data.iceServers;
-        }
-      }
-    } catch {
-      // Fallback to default STUN
-    }
+    this.iceServers = await prefetchIceServers();
   }
 
   setLocalStream(stream: MediaStream | null): void {
@@ -266,8 +287,8 @@ export class MeshPeerManager {
       photoBuffers: new Map(),
     };
 
-    // If WebRTC DataChannel hasn't opened within 3.5s (e.g. strict 4G/5G NAT without TURN),
-    // activate E2EE signaling fallback so text chat still connects 100% of the time.
+    // If WebRTC DataChannel hasn't opened within 1.8s (e.g. strict 4G/5G NAT without TURN),
+    // activate E2EE signaling fallback so text chat still connects fast.
     managed.relayFallbackTimer = setTimeout(() => {
       if (
         this.peers.get(opts.remotePeerId) === managed &&
@@ -278,7 +299,7 @@ export class MeshPeerManager {
         managed.info.status = 'connected';
         this.emitPeers();
       }
-    }, 3500);
+    }, 1800);
 
     this.peers.set(opts.remotePeerId, managed);
     this.emitPeers();

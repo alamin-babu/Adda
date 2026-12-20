@@ -67,7 +67,7 @@ import {
   sendOneShotSignal,
   type SignalingChannel,
 } from '@/lib/signaling';
-import { MeshPeerManager } from '@/lib/webrtc';
+import { MeshPeerManager, prefetchIceServers } from '@/lib/webrtc';
 import type {
   ActiveTab,
   CallMode,
@@ -464,6 +464,7 @@ export default function HomePage() {
 
   useEffect(() => {
     if (!profile) return;
+    void prefetchIceServers();
     void flushMetrics();
     const timer = setInterval(() => void flushMetrics(), 30_000);
     return () => clearInterval(timer);
